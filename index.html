@@ -1,0 +1,613 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Volume2, VolumeX, Star, Mic, MicOff, CheckCircle, RotateCcw, AlertCircle, ShoppingBag, Gift, Book, Coffee, Shirt,  Dumbbell, Utensils, Smile } from 'lucide-react';
+
+// --- Static Data (The Pool of Possibilities) ---
+
+const FLOORS = [
+  { id: '2F', name: 'Second Floor', color: 'bg-purple-100 border-purple-400 text-purple-800' },
+  { id: '1F', name: 'First Floor', color: 'bg-blue-100 border-blue-400 text-blue-800' },
+  { id: 'GF', name: 'Ground Floor', color: 'bg-green-100 border-green-400 text-green-800' },
+];
+
+const SHOP_DATA = {
+  'pet_shop': { name: 'Pet Shop', floorId: 'GF', icon: <ShoppingBag />, items: ['bones', 'seeds', 'worms', 'meat'] },
+  'sweet_shop': { name: 'Sweet Shop', floorId: 'GF', icon: <Coffee />, items: ['tart', 'cake', 'ice cream', 'pudding'] },
+  'food_court': { name: 'Food Court', floorId: '2F', icon: <Utensils />, items: ['salad', 'soup', 'noodles', 'rice'] },
+  'book_shop': { name: 'Book Shop', floorId: '2F', icon: <Book />, items: ['comic book', 'story book'] },
+  'gift_shop': { name: 'Gift Shop', floorId: '2F', icon: <Gift />, items: ['toy car', 'doll', 'ball', 'robot'] },
+  'sportswear_shop': { name: 'Sportswear Shop', floorId: '1F', icon: <Dumbbell />, items: ['sneakers', 'jersey'] },
+  'clothes_shop': { name: 'Clothes Shop', floorId: '1F', icon: <Shirt />, items: ['t-shirt', 'hat', 'sunglasses'] }
+};
+
+const ITEM_DATA = {
+  'bones': { name: 'Bones', emoji: '🦴' },
+  'seeds': { name: 'Seeds', emoji: '🌻' },
+  'worms': { name: 'Worms', emoji: '🪱' },
+  'meat': { name: 'Meat', emoji: '🥩' },
+  'tart': { name: 'Tart', emoji: '🥧' },
+  'cake': { name: 'Cake', emoji: '🍰' },
+  'ice cream': { name: 'Ice Cream', emoji: '🍦' },
+  'pudding': { name: 'Pudding', emoji: '🍮' },
+  'salad': { name: 'Salad', emoji: '🥗' },
+  'soup': { name: 'Soup', emoji: '🍲' },
+  'noodles': { name: 'Noodles', emoji: '🍜' },
+  'rice': { name: 'Rice', emoji: '🍚' },
+  'comic book': { name: 'Comic Book', emoji: '📚' },
+  'story book': { name: 'Story Book', emoji: '📖' },
+  'toy car': { name: 'Toy Car', emoji: '🚗' },
+  'doll': { name: 'Doll', emoji: '🎎' },
+  'ball': { name: 'Ball', emoji: '⚽' },
+  'robot': { name: 'Robot', emoji: '🤖' },
+  'sneakers': { name: 'Sneakers', emoji: '👟' },
+  'jersey': { name: 'Jersey', emoji: '🎽' },
+  't-shirt': { name: 'T-Shirt', emoji: '👕' },
+  'hat': { name: 'Hat', emoji: '🧢' },
+  'sunglasses': { name: 'Sunglasses', emoji: '🕶️' }
+};
+
+// Define animals and what they *might* want randomly
+const ANIMAL_DATA = [
+  { 
+    id: 'rabbit', name: 'Rabbit', emoji: '🐰', 
+    possibleItems: ['salad', 'hat', 'story book', 'cake'],
+    feature: { question: "The rabbit has...", answer: "long ears" }
+  },
+  { 
+    id: 'hamster', name: 'Hamster', emoji: '🐹', 
+    possibleItems: ['seeds', 'tart', 'ball'],
+    feature: { question: "The hamster has...", answer: "chubby cheeks" }
+  },
+  { 
+    id: 'fish', name: 'Fish', emoji: '🐠', 
+    possibleItems: ['worms'], // Fish are picky!
+    feature: { question: "The fish can...", answer: "swim" }
+  },
+  { 
+    id: 'parrot', name: 'Parrot', emoji: '🦜', 
+    possibleItems: ['seeds', 'hat', 'sunglasses', 'comic book'],
+    feature: { question: "The parrot has...", answer: "colorful feathers" }
+  },
+  { 
+    id: 'turtle', name: 'Turtle', emoji: '🐢', 
+    possibleItems: ['salad', 'hat', 'soup'],
+    feature: { question: "The turtle has...", answer: "a hard shell" }
+  },
+  { 
+    id: 'dog', name: 'Dog', emoji: '🐶', 
+    possibleItems: ['bones', 'meat', 'ball', 'sneakers', 't-shirt'],
+    feature: { question: "The dog can...", answer: "bark" }
+  },
+  { 
+    id: 'cat', name: 'Cat', emoji: '🐱', 
+    possibleItems: ['meat', 'fish', 'doll', 'hat'], // fish isn't an item, let's stick to meat
+    feature: { question: "The cat has...", answer: "whiskers" }
+  },
+];
+
+const WRONG_ANSWERS = [
+  "wings", "fins", "a beak", "horns", "a long trunk", "sharp claws", "a shell", "scales"
+];
+
+// --- Helper Functions ---
+
+const shuffle = (array) => array.sort(() => Math.random() - 0.5);
+
+const getRandomItem = (array) => array[Math.floor(Math.random() * array.length)];
+
+// Find where an item is sold
+const findShopAndFloorByItem = (itemId) => {
+  for (const [shopId, shopData] of Object.entries(SHOP_DATA)) {
+    if (shopData.items.includes(itemId)) {
+      return { shopId, floorId: shopData.floorId };
+    }
+  }
+  return { shopId: 'error', floorId: 'error' };
+};
+
+// --- Level Generator ---
+
+const generateGameLevels = () => {
+  // 1. Shuffle animals to decide order
+  const shuffledAnimals = shuffle([...ANIMAL_DATA]).slice(0, 5); // Take 5 random animals
+  
+  return shuffledAnimals.map(animal => {
+    // 2. Pick a random item this animal wants for this session
+    const targetItemId = getRandomItem(animal.possibleItems);
+    const location = findShopAndFloorByItem(targetItemId);
+    
+    // 3. Generate quiz options (1 correct, 1 random wrong)
+    const validWrongAnswers = WRONG_ANSWERS.filter(ans => ans !== animal.feature.answer);
+    const distractor = getRandomItem(validWrongAnswers);
+    const quizOptions = shuffle([animal.feature.answer, distractor]);
+
+    return {
+      animal: animal,
+      targetItem: { id: targetItemId, ...ITEM_DATA[targetItemId] },
+      targetLocation: location,
+      quiz: {
+        question: animal.feature.question,
+        answer: animal.feature.answer,
+        options: quizOptions
+      }
+    };
+  });
+};
+
+// --- Main Component ---
+
+export default function MyHappyMallRandom() {
+  const [levels, setLevels] = useState([]);
+  const [gameState, setGameState] = useState('START'); // START, ELEVATOR, FLOOR_VIEW, SHOP_VIEW, SPELLING, SPEAKING, QUIZ, END
+  const [currentLevelIdx, setCurrentLevelIdx] = useState(0);
+  const [score, setScore] = useState(0);
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [feedback, setFeedback] = useState(null); 
+  
+  // Current Level State
+  const [selectedFloor, setSelectedFloor] = useState(null);
+  const [spellingLetters, setSpellingLetters] = useState([]);
+  const [spellingTarget, setSpellingTarget] = useState([]);
+  const [micActive, setMicActive] = useState(false);
+  
+  // Helpers to access current data easily
+  const currentLevelData = levels[currentLevelIdx];
+  const currentAnimal = currentLevelData?.animal;
+  const currentItem = currentLevelData?.targetItem;
+  const currentLocation = currentLevelData?.targetLocation;
+
+  // --- Audio / TTS Helper ---
+  const speak = (text) => {
+    if (!audioEnabled || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = 0.9; 
+    utterance.pitch = 1.1; 
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // --- Speech Recognition ---
+  const recognitionRef = useRef(null);
+  const [hasSpeechSupport, setHasSpeechSupport] = useState(false);
+
+  useEffect(() => {
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      setHasSpeechSupport(true);
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = false;
+      recognitionRef.current.lang = 'en-US';
+      recognitionRef.current.interimResults = false;
+
+      recognitionRef.current.onresult = (event) => {
+        const transcript = event.results[0][0].transcript.toLowerCase();
+        verifySpeech(transcript);
+        setMicActive(false);
+      };
+
+      recognitionRef.current.onerror = () => {
+        setMicActive(false);
+        setFeedback({ type: 'error', message: "Try again!" });
+        setTimeout(() => setFeedback(null), 1500);
+      };
+      
+      recognitionRef.current.onend = () => setMicActive(false);
+    }
+  }, [currentLevelIdx]); // Re-init on level change roughly
+
+  const startListening = () => {
+    if (recognitionRef.current) {
+      setMicActive(true);
+      recognitionRef.current.start();
+    }
+  };
+
+  const verifySpeech = (transcript) => {
+    if (!currentItem) return;
+    const targetName = currentItem.name.toLowerCase();
+    
+    // Loose matching for kids
+    if (transcript.includes(targetName) || transcript.includes('like')) {
+      setFeedback({ type: 'success', message: 'Perfect!' });
+      speak(`Excellent! You said: ${transcript}`);
+      setTimeout(() => {
+        setFeedback(null);
+        setGameState('QUIZ');
+        speak(currentLevelData.quiz.question);
+      }, 2000);
+    } else {
+      setFeedback({ type: 'error', message: 'Try saying the item name.' });
+      speak(`I heard ${transcript}. Try again.`);
+      setTimeout(() => setFeedback(null), 2000);
+    }
+  };
+
+  // --- Game Flow Handlers ---
+
+  const startGame = () => {
+    const newLevels = generateGameLevels();
+    setLevels(newLevels);
+    setScore(0);
+    setCurrentLevelIdx(0);
+    setGameState('ELEVATOR');
+    speak("Welcome to My Happy Mall! Let's help the animals.");
+  };
+
+  const nextLevel = () => {
+    const nextIdx = currentLevelIdx + 1;
+    if (nextIdx >= levels.length) {
+      setGameState('END');
+      speak(`Game Over! You got ${score + 1} stars.`);
+    } else {
+      setCurrentLevelIdx(nextIdx);
+      setGameState('ELEVATOR');
+      setSelectedFloor(null);
+    }
+  };
+
+  const handleFloorSelect = (floorId) => {
+    if (floorId === currentLocation.floorId) {
+      setSelectedFloor(floorId);
+      setGameState('FLOOR_VIEW');
+      speak(`Correct! Now find the ${SHOP_DATA[currentLocation.shopId].name}.`);
+    } else {
+      setFeedback({ type: 'error', message: 'Wrong Floor!' });
+      speak("Not that floor.");
+      setTimeout(() => setFeedback(null), 1000);
+    }
+  };
+
+  const handleShopSelect = (shopId) => {
+    if (shopId === currentLocation.shopId) {
+      setGameState('SHOP_VIEW');
+      speak(`Welcome to the ${SHOP_DATA[shopId].name}. Pick the ${currentItem.name}.`);
+    } else {
+      setFeedback({ type: 'error', message: 'Wrong Shop!' });
+      speak("Wrong shop.");
+      setTimeout(() => setFeedback(null), 1000);
+    }
+  };
+
+  const handleItemSelect = (itemId) => {
+    if (itemId === currentItem.id) {
+      setFeedback({ type: 'success', message: 'Yummy!' });
+      speak(`Yes! ${currentItem.name}. Let's spell it.`);
+      setTimeout(() => {
+        setFeedback(null);
+        startSpelling(currentItem.name);
+      }, 1500);
+    } else {
+      setFeedback({ type: 'error', message: 'No!' });
+      speak("That is not what they want.");
+      setTimeout(() => setFeedback(null), 1000);
+    }
+  };
+
+  const startSpelling = (word) => {
+    const letters = word.toUpperCase().split('').filter(c => c !== ' ');
+    setSpellingLetters(shuffle([...letters]));
+    setSpellingTarget([]);
+    setGameState('SPELLING');
+  };
+
+  const handleLetterClick = (letter, index) => {
+    const targetWord = currentItem.name.toUpperCase().replace(/\s/g, '');
+    const currentSpelling = [...spellingTarget, letter];
+    
+    // Check if letter matches position
+    if (targetWord[currentSpelling.length - 1] === letter) {
+      setSpellingTarget(currentSpelling);
+      
+      const newPool = [...spellingLetters];
+      newPool.splice(index, 1);
+      setSpellingLetters(newPool);
+
+      if (currentSpelling.length === targetWord.length) {
+         setFeedback({ type: 'success', message: 'Good Spelling!' });
+         speak(currentItem.name);
+         setTimeout(() => {
+           setFeedback(null);
+           setGameState('SPEAKING');
+           speak("Press the microphone and say the sentence.");
+         }, 1500);
+      } else {
+        speak(letter);
+      }
+    } else {
+      speak("Oops");
+    }
+  };
+
+  const handleQuizAnswer = (answer) => {
+    if (answer === currentLevelData.quiz.answer) {
+      setScore(s => s + 1);
+      setFeedback({ type: 'success', message: 'Correct!' });
+      speak("That is correct! You are amazing!");
+      setTimeout(() => {
+        setFeedback(null);
+        nextLevel();
+      }, 2000);
+    } else {
+      setFeedback({ type: 'error', message: 'Oops!' });
+      speak("Try again.");
+      setTimeout(() => setFeedback(null), 1000);
+    }
+  };
+
+  // --- Render Helpers ---
+
+  const FeedbackModal = () => {
+    if (!feedback) return null;
+    return (
+      <div className="absolute inset-0 flex items-center justify-center bg-black/40 z-50 animate-fade-in pointer-events-none">
+        <div className={`transform scale-110 p-8 rounded-3xl shadow-2xl flex flex-col items-center border-4 ${feedback.type === 'success' ? 'bg-white border-green-500 text-green-600' : 'bg-white border-red-500 text-red-600'}`}>
+          {feedback.type === 'success' ? <CheckCircle size={64} className="mb-4 animate-bounce" /> : <AlertCircle size={64} className="mb-4" />}
+          <h2 className="text-3xl font-bold font-comic">{feedback.message}</h2>
+        </div>
+      </div>
+    );
+  };
+
+  const getShopsOnFloor = (floorId) => {
+    return Object.entries(SHOP_DATA)
+      .filter(([_, data]) => data.floorId === floorId)
+      .map(([id, data]) => ({ id, ...data }));
+  };
+
+  // --- Screens ---
+
+  if (gameState === 'START') {
+    return (
+      <div className="min-h-screen bg-sky-100 flex flex-col items-center justify-center p-4 font-sans">
+        <div className="bg-white p-10 rounded-3xl shadow-2xl border-b-8 border-sky-300 text-center max-w-lg w-full">
+          <div className="flex justify-center mb-6 text-7xl gap-4">
+            <span className="animate-bounce delay-0">🏬</span>
+            <span className="animate-bounce delay-100">🐢</span>
+            <span className="animate-bounce delay-200">🎁</span>
+          </div>
+          <h1 className="text-4xl md:text-5xl font-extrabold text-sky-600 mb-4 tracking-tight">My Happy Mall<br/><span className="text-orange-500">Random Adventure</span></h1>
+          <p className="text-gray-500 text-lg mb-8">Every game is a new surprise!</p>
+          <button 
+            onClick={() => { setAudioEnabled(true); startGame(); }}
+            className="w-full bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-4 px-8 rounded-2xl shadow-lg transform transition active:scale-95 border-b-4 border-green-700 flex items-center justify-center gap-3"
+          >
+            <Volume2 size={32} />
+            Start Game
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameState === 'END') {
+    return (
+      <div className="min-h-screen bg-yellow-50 flex flex-col items-center justify-center p-4">
+        <div className="bg-white p-10 rounded-3xl shadow-xl text-center max-w-lg w-full border-4 border-yellow-300">
+          <div className="flex justify-center gap-2 mb-6">
+            {[...Array(5)].map((_, i) => (
+              <Star key={i} size={48} className="text-yellow-400 fill-current animate-pulse" />
+            ))}
+          </div>
+          <h1 className="text-5xl font-bold text-yellow-600 mb-6">Great Job!</h1>
+          <p className="text-2xl text-gray-600 mb-8">You collected {score} stars!</p>
+          <button 
+            onClick={startGame}
+            className="w-full bg-blue-500 hover:bg-blue-600 text-white text-2xl font-bold py-4 px-8 rounded-2xl shadow-lg border-b-4 border-blue-700 flex items-center justify-center gap-3"
+          >
+            <RotateCcw size={32} />
+            New Game
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 relative overflow-hidden font-sans select-none pb-20">
+      <FeedbackModal />
+      
+      {/* HUD */}
+      <div className="bg-white p-4 shadow-sm flex justify-between items-center border-b-2 border-slate-200 sticky top-0 z-40">
+        <div className="flex items-center gap-2">
+          <div className="bg-yellow-100 p-2 rounded-lg">
+            <Star className="text-yellow-500 fill-current" />
+          </div>
+          <span className="font-bold text-xl text-slate-700">{score}</span>
+        </div>
+        <div className="flex-1 mx-4">
+          <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
+             <div className="h-full bg-green-400 transition-all duration-500" style={{ width: `${(currentLevelIdx/5)*100}%`}}></div>
+          </div>
+        </div>
+        <button 
+          onClick={() => setAudioEnabled(!audioEnabled)}
+          className="p-2 rounded-full hover:bg-gray-100 text-slate-500 transition"
+        >
+          {audioEnabled ? <Volume2 size={24} /> : <VolumeX size={24} />}
+        </button>
+      </div>
+
+      <div className="max-w-3xl mx-auto p-4 md:p-6">
+        
+        {/* Mission Banner */}
+        {currentAnimal && (
+           <div className="bg-white rounded-2xl p-4 shadow-sm border-2 border-blue-50 mb-6 flex items-center gap-4 animate-slide-in-top">
+              <div className="text-5xl cursor-pointer hover:scale-110 transition" onClick={() => speak(currentAnimal.name)}>
+                {currentAnimal.emoji}
+              </div>
+              <div className="flex-1">
+                <p className="text-sm text-gray-400 uppercase font-bold tracking-wider">Mission {currentLevelIdx + 1}/5</p>
+                <p className="text-xl text-slate-800 font-medium leading-tight">
+                   "I would like <span className="font-bold text-blue-600 border-b-2 border-blue-200">{currentItem.name}</span>."
+                </p>
+              </div>
+              <button onClick={() => speak(`I would like ${currentItem.name}`)} className="ml-auto bg-blue-100 p-2 rounded-full text-blue-600">
+                <Volume2 size={20} />
+              </button>
+           </div>
+        )}
+
+        {/* --- SCENE: ELEVATOR --- */}
+        {gameState === 'ELEVATOR' && (
+          <div className="animate-fade-in space-y-4">
+             <h2 className="text-center text-2xl font-bold text-slate-700 mb-4">Choose the Floor</h2>
+             {FLOORS.map((floor) => (
+                <button
+                  key={floor.id}
+                  onClick={() => handleFloorSelect(floor.id)}
+                  className={`w-full ${floor.color} p-6 rounded-2xl flex items-center justify-between border-b-4 shadow-sm transform transition active:scale-95 active:shadow-none`}
+                >
+                  <span className="text-2xl font-bold">{floor.name}</span>
+                  <div className="flex gap-2">
+                    {getShopsOnFloor(floor.id).map(shop => (
+                      <div key={shop.id} className="bg-white/40 p-2 rounded-lg text-2xl" title={shop.name}>
+                        {shop.icon}
+                      </div>
+                    ))}
+                  </div>
+                </button>
+             ))}
+          </div>
+        )}
+
+        {/* --- SCENE: FLOOR VIEW (Select Shop) --- */}
+        {gameState === 'FLOOR_VIEW' && selectedFloor && (
+          <div className="animate-fade-in">
+             <h2 className="text-center text-2xl font-bold text-slate-700 mb-6">Choose the Shop</h2>
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+               {getShopsOnFloor(selectedFloor).map(shop => (
+                 <button
+                   key={shop.id}
+                   onClick={() => handleShopSelect(shop.id)}
+                   className="bg-white border-2 border-slate-200 hover:border-blue-400 p-8 rounded-3xl flex flex-col items-center gap-4 shadow-sm hover:shadow-md transition"
+                 >
+                   <div className="text-blue-500 scale-150 p-4 bg-blue-50 rounded-full">
+                     {shop.icon}
+                   </div>
+                   <span className="text-xl font-bold text-slate-700">{shop.name}</span>
+                 </button>
+               ))}
+             </div>
+          </div>
+        )}
+
+        {/* --- SCENE: SHOP VIEW (Select Item) --- */}
+        {gameState === 'SHOP_VIEW' && (
+          <div className="animate-fade-in">
+             <div className="text-center mb-6">
+               <span className="inline-block px-4 py-1 bg-blue-100 text-blue-700 rounded-full font-bold text-sm mb-2">
+                 {SHOP_DATA[currentLocation.shopId].name}
+               </span>
+               <h2 className="text-2xl font-bold text-slate-700">Find the {currentItem.name}</h2>
+             </div>
+             
+             <div className="grid grid-cols-2 gap-4">
+               {SHOP_DATA[currentLocation.shopId].items.map(itemId => (
+                 <button
+                   key={itemId}
+                   onClick={() => handleItemSelect(itemId)}
+                   className="bg-white border-2 border-slate-200 hover:border-green-400 p-6 rounded-2xl flex flex-col items-center gap-2 shadow-sm transition active:scale-95"
+                 >
+                   <span className="text-6xl mb-2">{ITEM_DATA[itemId].emoji}</span>
+                   <span className="font-bold text-slate-600">{ITEM_DATA[itemId].name}</span>
+                 </button>
+               ))}
+             </div>
+          </div>
+        )}
+
+        {/* --- SCENE: SPELLING GAME --- */}
+        {gameState === 'SPELLING' && (
+          <div className="animate-fade-in flex flex-col items-center">
+             <h2 className="text-2xl font-bold text-slate-700 mb-2">Spell the Word!</h2>
+             <div className="text-6xl mb-8 animate-bounce">{currentItem.emoji}</div>
+             
+             {/* Target Box */}
+             <div className="flex gap-2 mb-8 min-h-[60px]">
+               {currentItem.name.toUpperCase().replace(/\s/g, '').split('').map((char, idx) => (
+                 <div key={idx} className={`w-12 h-14 flex items-center justify-center rounded-lg border-2 text-2xl font-bold ${spellingTarget[idx] ? 'bg-green-100 border-green-400 text-green-700' : 'bg-gray-100 border-gray-300 text-gray-300'}`}>
+                   {spellingTarget[idx] || '_'}
+                 </div>
+               ))}
+             </div>
+
+             {/* Letters Pool */}
+             <div className="flex flex-wrap justify-center gap-3">
+               {spellingLetters.map((letter, idx) => (
+                 <button
+                   key={idx}
+                   onClick={() => handleLetterClick(letter, idx)}
+                   className="w-14 h-14 bg-white border-b-4 border-blue-200 text-blue-600 rounded-xl text-2xl font-bold shadow-md active:scale-95 active:border-b-0 active:mt-1 hover:bg-blue-50 transition-all"
+                 >
+                   {letter}
+                 </button>
+               ))}
+             </div>
+          </div>
+        )}
+
+        {/* --- SCENE: SPEAKING GAME --- */}
+        {gameState === 'SPEAKING' && (
+          <div className="animate-fade-in text-center max-w-lg mx-auto">
+             <h2 className="text-2xl font-bold text-slate-700 mb-8">Say the Sentence</h2>
+             
+             <div className="bg-white p-6 rounded-2xl border-2 border-slate-100 shadow-sm mb-8">
+               <p className="text-2xl text-slate-600 leading-snug">
+                 "I would like <span className="font-bold text-blue-600">{currentItem.name}</span>."
+               </p>
+             </div>
+
+             <div className="flex flex-col items-center gap-4">
+               {hasSpeechSupport ? (
+                  <button
+                    onClick={startListening}
+                    disabled={micActive}
+                    className={`w-24 h-24 rounded-full flex items-center justify-center transition-all ${micActive ? 'bg-red-500 animate-pulse ring-4 ring-red-200' : 'bg-blue-500 hover:bg-blue-600 shadow-xl'}`}
+                  >
+                    {micActive ? <MicOff size={40} className="text-white" /> : <Mic size={40} className="text-white" />}
+                  </button>
+               ) : (
+                 <div className="text-red-400 mb-4 bg-red-50 p-4 rounded-lg">
+                   Microphone not supported.
+                 </div>
+               )}
+               
+               <p className="text-gray-500 font-medium h-8">{micActive ? "Listening..." : "Click microphone and speak"}</p>
+               
+               <button onClick={() => verifySpeech(currentItem.name)} className="text-xs text-gray-300 underline mt-4">
+                 Skip (Manual Override)
+               </button>
+             </div>
+          </div>
+        )}
+
+        {/* --- SCENE: ANIMAL QUIZ --- */}
+        {gameState === 'QUIZ' && (
+          <div className="animate-fade-in mt-10">
+             <div className="bg-orange-50 p-8 rounded-3xl shadow-xl border-4 border-orange-200 text-center relative">
+                <div className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-white p-4 rounded-full shadow-md border-4 border-orange-100">
+                   <span className="text-6xl">{currentAnimal.emoji}</span>
+                </div>
+                
+                <div className="mt-12">
+                  <h3 className="text-2xl font-bold text-orange-900 mb-6">{currentLevelData.quiz.question}</h3>
+                  <div className="grid grid-cols-1 gap-4">
+                    {currentLevelData.quiz.options.map((option, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleQuizAnswer(option)}
+                        className="bg-white hover:bg-orange-100 text-xl font-bold text-gray-700 py-4 px-4 rounded-xl border-b-4 border-gray-200 hover:border-orange-300 transition"
+                      >
+                        {option}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+             </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
